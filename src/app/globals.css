@@ -301,6 +301,7 @@
 }
 
 .swal2-popup.swal2-toast .swal2-icon {
+  box-sizing: border-box !important;
   width: 1.25rem !important;
   height: 1.25rem !important;
   min-width: 1.25rem !important;
@@ -310,11 +311,27 @@
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
+  flex-shrink: 0 !important;
 }
 
 .swal2-popup.swal2-toast .swal2-icon.swal2-success {
   border-color: #10b981 !important;
   color: #10b981 !important;
+}
+
+.swal2-popup.swal2-toast .swal2-icon.swal2-error {
+  border-color: #ef4444 !important;
+  color: #ef4444 !important;
+}
+
+.swal2-popup.swal2-toast .swal2-icon.swal2-warning {
+  border-color: #f59e0b !important;
+  color: #d97706 !important;
+}
+
+.swal2-popup.swal2-toast .swal2-icon.swal2-info {
+  border-color: #023E8A !important;
+  color: #023E8A !important;
 }
 
 .swal2-popup.swal2-toast .swal2-icon .swal2-icon-content {
@@ -325,11 +342,14 @@
   line-height: 1 !important;
   width: 100% !important;
   height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 .swal2-popup.swal2-toast .swal2-icon.swal2-success [class^="swal2-success-circular-line"],
 .swal2-popup.swal2-toast .swal2-icon.swal2-success .swal2-success-fix,
-.swal2-popup.swal2-toast .swal2-icon.swal2-success .swal2-success-ring {
+.swal2-popup.swal2-toast .swal2-icon.swal2-success .swal2-success-ring,
+.swal2-popup.swal2-toast .swal2-icon .swal2-x-mark {
   display: none !important;
 }
 

@@ -42,7 +42,6 @@ export interface CamposCopiaveis {
   programContent?: string;
   methodology?: string;
   evaluation?: string;
-  evaluationFormula?: string;
 }
 
 type CopyFieldKey = keyof CamposCopiaveis;
@@ -81,7 +80,6 @@ export function CopiarPlanoModal({
     programContent: true,
     methodology: true,
     evaluation: true,
-    evaluationFormula: true,
     schedule: true,
     contact: true,
     officeHours: true,
@@ -124,7 +122,6 @@ export function CopiarPlanoModal({
       programContent: Boolean(selectedPlan.programContent?.trim()),
       methodology: Boolean(selectedPlan.methodology?.trim()),
       evaluation: Boolean(selectedPlan.evaluation?.trim()),
-      evaluationFormula: Boolean(selectedPlan.evaluationFormula?.trim()),
       schedule: hasScheduleContent(selectedPlan.schedule),
       contact: Boolean(selectedPlan.contact?.trim()),
       officeHours: Boolean(selectedPlan.officeHours?.trim()),
@@ -143,7 +140,6 @@ export function CopiarPlanoModal({
       programContent: selectedFields.programContent ? (selectedPlan.programContent || undefined) : undefined,
       methodology: selectedFields.methodology ? (selectedPlan.methodology || undefined) : undefined,
       evaluation: selectedFields.evaluation ? (selectedPlan.evaluation || undefined) : undefined,
-      evaluationFormula: selectedFields.evaluationFormula ? (selectedPlan.evaluationFormula || undefined) : undefined,
       contact: selectedFields.contact ? (selectedPlan.contact || undefined) : undefined,
       officeHours: selectedFields.officeHours ? (selectedPlan.officeHours || undefined) : undefined,
       schedule:
@@ -181,7 +177,6 @@ export function CopiarPlanoModal({
     (currentValues.programContent && currentValues.programContent.trim()) ||
     (currentValues.methodology && currentValues.methodology.trim().replace(/<[^>]*>?/gm, '')) ||
     (currentValues.evaluation && currentValues.evaluation.trim().replace(/<[^>]*>?/gm, '')) ||
-    (currentValues.evaluationFormula && currentValues.evaluationFormula.trim()) ||
     (currentValues.officeHours && currentValues.officeHours.trim()) ||
     hasScheduleContent(currentValues.schedule)
   );
@@ -191,7 +186,6 @@ export function CopiarPlanoModal({
     selectedPlan.programContent ||
     selectedPlan.methodology ||
     selectedPlan.evaluation ||
-    selectedPlan.evaluationFormula ||
     selectedPlan.contact ||
     selectedPlan.officeHours ||
     hasScheduleContent(selectedPlan.schedule)
@@ -209,7 +203,6 @@ export function CopiarPlanoModal({
         { key: 'programContent', label: 'Conteúdo Programático', preview: selectedPlan.programContent ? stripHtml(selectedPlan.programContent) : null },
         { key: 'methodology', label: 'Metodologia de Ensino', preview: selectedPlan.methodology ? stripHtml(selectedPlan.methodology) : null },
         { key: 'evaluation', label: 'Critérios de Avaliação', preview: selectedPlan.evaluation ? stripHtml(selectedPlan.evaluation) : null },
-        { key: 'evaluationFormula', label: 'Fórmula de Cálculo', preview: selectedPlan.evaluationFormula || null },
         {
           key: 'schedule',
           label: 'Horário da Aula',

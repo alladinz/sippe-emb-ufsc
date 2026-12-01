@@ -12,7 +12,6 @@ import { Badge } from "@/components/ui/badge";
 
 import { DownloadPDFButton } from "@/components/pdf/DownloadPDFButton";
 import { RichTextViewer } from "@/components/latex/RichTextViewer";
-import { LatexFormula } from "@/components/latex/LatexFormula";
 import { formatPlanScheduleSummary } from "@/lib/schedule/ufsc-schedule";
 import { StudyPlanStatus } from "@/lib/schemas/study-plan";
 
@@ -304,21 +303,11 @@ export default async function PreviewStudyPlanPage({ params, searchParams }: Pre
           {/* VI. METODOLOGIA DE AVALIAÇÃO */}
           <div className="break-inside-avoid">
             <h4 className="font-bold mb-3">VI. METODOLOGIA DE AVALIAÇÃO</h4>
-            <div className="text-xs space-y-4">
-              <RichTextViewer
-                content={plan.evaluation}
-                emptyText="Não informada."
-                className="text-xs leading-relaxed text-justify"
-              />
-              {plan.evaluationFormula && (
-                <div className="bg-slate-50 p-4 border border-dashed rounded-md text-center">
-                  <p className="text-[10px] uppercase tracking-widest text-slate-500 mb-2">Fórmula de Cálculo da Média</p>
-                  <div className="flex justify-center overflow-x-auto">
-                    <LatexFormula formula={plan.evaluationFormula} display />
-                  </div>
-                </div>
-              )}
-            </div>
+            <RichTextViewer
+              content={plan.evaluation}
+              emptyText="Não informada."
+              className="text-xs leading-relaxed text-justify"
+            />
           </div>
 
           {/* VII. AVALIAÇÃO FINAL */}

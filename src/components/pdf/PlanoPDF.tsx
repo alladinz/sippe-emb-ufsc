@@ -9,11 +9,6 @@ import {
 } from '@react-pdf/renderer';
 import { PdfRichContent } from './PdfRichContent';
 import { formatPlanScheduleSummary } from '@/lib/schedule/ufsc-schedule';
-import {
-  stripLatexDelimiters,
-  hasLatexSyntax,
-  getLatexCacheKey,
-} from '@/lib/latex/mathjax';
 import type { LatexPdfImage } from '@/lib/latex/pdfLatexRenderer';
 const styles = StyleSheet.create({
   page: {
@@ -139,24 +134,6 @@ const styles = StyleSheet.create({
     fontSize: 8,
     fontFamily: 'Times-Italic',
     textAlign: 'justify',
-  },
-  formulaBox: {
-    borderWidth: 1.5,
-    borderColor: '#e5e5e5',
-    borderStyle: 'dashed',
-    borderRadius: 4,
-    padding: 10,
-    marginTop: 8,
-    alignItems: 'center',
-  },
-  formulaTitle: {
-    fontSize: 8,
-    textTransform: 'uppercase',
-    marginBottom: 4,
-  },
-  formulaText: {
-    fontSize: 11,
-    fontFamily: 'Helvetica-Bold',
   },
   list: {
     marginLeft: 15,
@@ -448,28 +425,6 @@ export const PlanoPDF = ({ plano, logoBlob, latexImages = {} }: PlanoPDFProps) =
             fallbackText="Não informada."
             latexImages={latexImages}
           />
-          {plano.evaluationFormula && (() => {
-            const rawFormula = String(plano.evaluationFormula).trim();
-            if (!rawFormula) return null;
-            const formulaImg = hasLatexSyntax(rawFormula)
-              ? latexImages[getLatexCacheKey(stripLatexDelimiters(rawFormula).latex, true)]
-              : undefined;
-
-            return (
-              <View style={styles.formulaBox} wrap={false}>
-                <Text style={styles.formulaTitle}>Fórmula de Cálculo da Média</Text>
-                {formulaImg ? (
-                  /* eslint-disable-next-line jsx-a11y/alt-text */
-                  <Image
-                    src={formulaImg.dataUrl}
-                    style={{ width: formulaImg.width, height: formulaImg.height }}
-                  />
-                ) : (
-                  <Text style={styles.formulaText}>{rawFormula}</Text>
-                )}
-              </View>
-            );
-          })()}
         </View>
 
         {/* VII. AVALIAÇÃO FINAL */}

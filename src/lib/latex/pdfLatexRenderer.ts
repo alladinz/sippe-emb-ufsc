@@ -2,8 +2,6 @@
 
 import {
   latexToSvg,
-  stripLatexDelimiters,
-  hasLatexSyntax,
   splitTextWithLatex,
   getLatexCacheKey,
 } from "./mathjax";
@@ -108,16 +106,7 @@ export async function prepareLatexImagesForPdf(plan: {
     { latex: string; display: boolean; isFormulaBox: boolean }
   >();
 
-  // 1. Dedicated evaluation formula box
-  if (plan.evaluationFormula && hasLatexSyntax(plan.evaluationFormula)) {
-    const { latex } = stripLatexDelimiters(plan.evaluationFormula);
-    if (latex) {
-      const key = getLatexCacheKey(latex, true);
-      expressions.set(key, { latex, display: true, isFormulaBox: true });
-    }
-  }
-
-  // 2. Inline and display LaTeX inside all rich fields
+  // Inline and display LaTeX inside all rich document fields
   const richFields = [
     plan.syllabus,
     plan.objectives,
