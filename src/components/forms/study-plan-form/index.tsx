@@ -83,10 +83,12 @@ export function StudyPlanForm({ initialData, studyPlanId, onSave, onSubmit, seme
   const [modalCopiaAberto, setModalCopiaAberto] = useState(false);
   const [activeTab, setActiveTab] = useState("identificacao");
   const [mounted, setMounted] = useState(false);
+  const [formulaTester, setFormulaTester] = useState(initialData.evaluationFormula || "");
 
   const pendingDataRef = useRef<{ data: StudyPlanFormValues; force: boolean } | null>(null);
   const isSavingRef = useRef(false);
   const saveSeqRef = useRef(0);
+  const lastSaveSucceededRef = useRef(true);
 
   useEffect(() => {
     setMounted(true);
@@ -196,12 +198,14 @@ export function StudyPlanForm({ initialData, studyPlanId, onSave, onSubmit, seme
 
       if (currentSeq === saveSeqRef.current) {
         lastSavedDataRef.current = data;
+        lastSaveSucceededRef.current = true;
         setLastSaved(new Date());
         setSaveStatus('saved');
       }
     } catch (err: unknown) {
       console.error("Auto-save failed:", err);
       if (currentSeq === saveSeqRef.current) {
+        lastSaveSucceededRef.current = false;
         setSaveStatus('error');
         setSaveError(err instanceof Error ? err.message : "Erro ao salvar alterações");
       }
@@ -276,8 +280,8 @@ export function StudyPlanForm({ initialData, studyPlanId, onSave, onSubmit, seme
       await executeSave(getValues(), true);
     }
 
-    return saveStatus !== 'error';
-  }, [executeSave, getValues, saveStatus]);
+    return lastSaveSucceededRef.current;
+  }, [executeSave, getValues]);
 
   useEffect(() => {
     if (!mounted) return;
@@ -526,7 +530,6 @@ export function StudyPlanForm({ initialData, studyPlanId, onSave, onSubmit, seme
     if (campos.programContent) setValue("programContent", campos.programContent, { shouldDirty: true });
     if (campos.methodology) setValue("methodology", campos.methodology, { shouldDirty: true });
     if (campos.evaluation) setValue("evaluation", normalizePlainTextToHtml(campos.evaluation), { shouldDirty: true });
-    if (campos.evaluationFormula) setValue("evaluationFormula", campos.evaluationFormula, { shouldDirty: true });
 
     setModalCopiaAberto(false);
     toastSuccess("Campos copiados com sucesso. Revise o conteúdo antes de submeter.");
@@ -536,7 +539,7 @@ export function StudyPlanForm({ initialData, studyPlanId, onSave, onSubmit, seme
       setActiveTab("conteudo");
     } else if (campos.methodology) {
       setActiveTab("pedagogia");
-    } else if (campos.evaluation || campos.evaluationFormula) {
+    } else if (campos.evaluation) {
       setActiveTab("avaliacao");
     } else if (campos.contact !== undefined || campos.officeHours !== undefined || campos.schedule) {
       setActiveTab("identificacao");
@@ -553,7 +556,6 @@ export function StudyPlanForm({ initialData, studyPlanId, onSave, onSubmit, seme
     programContent: formData.programContent || undefined,
     methodology: formData.methodology || undefined,
     evaluation: formData.evaluation || undefined,
-    evaluationFormula: formData.evaluationFormula || undefined,
   }), [
     formData.contact,
     formData.officeHours,
@@ -562,7 +564,6 @@ export function StudyPlanForm({ initialData, studyPlanId, onSave, onSubmit, seme
     formData.programContent,
     formData.methodology,
     formData.evaluation,
-    formData.evaluationFormula,
   ]);
 
   return (
@@ -1149,32 +1150,53 @@ export function StudyPlanForm({ initialData, studyPlanId, onSave, onSubmit, seme
                       value={field.value || ""}
                       onChange={field.onChange}
                       disabled={isReadOnly}
-                      placeholder="Descreva como os alunos serão avaliados (suporta negrito, itálico, listas e fórmulas LaTeX com $...$)..."
+                      placeholder="Descreva os critérios e inclua as fórmulas de avaliação (suporta negrito, itálico, listas e LaTeX com $...$ ou $$...$$)..."
                     />
                   )}
                 />
                 <p className="text-[11px] text-slate-500 italic">
-                  Suporta negrito, itálico, listas numeradas/marcadores e expressões LaTeX entre <code className="bg-slate-100 px-1 rounded">$...$</code> ou <code className="bg-slate-100 px-1 rounded">$$...$$</code>.
+                  Inclua aqui os critérios e a fórmula de cálculo usando <code className="bg-slate-100 px-1 rounded">$...$</code> (na linha) ou <code className="bg-slate-100 px-1 rounded">$$...$$</code> (em destaque) — este é o conteúdo exibido na pré-visualização e no PDF.
                 </p>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="evaluationFormula">Fórmula de Cálculo da Média</Label>
+              <div className="space-y-3 p-4 rounded-xl border border-amber-200/80 bg-amber-50/40">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <Label htmlFor="evaluationFormulaTester" className="text-slate-800">
+                    Fórmula de Cálculo da Média (Pré-visualizador Auxiliar de LaTeX)
+                  </Label>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 w-fit">
+                    Apenas teste • Não entra no documento
+                  </span>
+                </div>
                 <Input
-                  id="evaluationFormula"
-                  {...register("evaluationFormula")}
-                  placeholder="Ex: $$MF = 0{,}5 \cdot P_1 + 0{,}5 \cdot P_2$$ ou MF = 0,5*P1 + 0,5*P2"
+                  id="evaluationFormulaTester"
+                  value={formulaTester}
+                  onChange={(e) => setFormulaTester(e.target.value)}
+                  disabled={isReadOnly}
+                  placeholder="Ex: $$MF = 0{,}5 \cdot P_1 + 0{,}5 \cdot P_2$$ ou $$MF = \frac{P_1 + P_2}{2}$$"
+                  className="bg-white"
                 />
-                <p className="text-[11px] text-slate-500 italic">
-                  Aceita texto simples ou LaTeX (ex: <code className="bg-slate-100 px-1 rounded">{"$$MF = \\frac{P_1 + P_2}{2}$$"}</code>).
-                </p>
-                {watch("evaluationFormula")?.trim() && (
-                  <div className="mt-2 p-4 rounded-xl border border-slate-200/80 bg-slate-50/70">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-                      Prévia da Fórmula no Documento e PDF
+                <div className="flex items-start gap-2 text-[11px] text-amber-900 leading-relaxed">
+                  <Info className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                  <p>
+                    Este campo serve <strong>apenas como rascunho auxiliar</strong> para testar expressões LaTeX e <strong>não estará presente no documento final, na pré-visualização ou no PDF</strong>. Após testar, insira a fórmula desejada dentro de <strong>Critérios e Metodologia de Avaliação</strong> acima.
+                  </p>
+                </div>
+                {formulaTester.trim() && (
+                  <div className="mt-2 p-4 rounded-xl border border-slate-200/80 bg-white space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Prévia Auxiliar (LaTeX)
                     </p>
                     <div className="flex justify-center overflow-x-auto py-1">
-                      <LatexFormula formula={watch("evaluationFormula")} display />
+                      <LatexFormula formula={formulaTester} display />
                     </div>
+                    {!formulaTester.includes("$") && (
+                      <p className="text-[11px] text-slate-500 text-center pt-1 border-t border-slate-100">
+                        Para colar no campo acima, envolva com cifrões:{" "}
+                        <code className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800 select-all">
+                          {`$$${formulaTester.trim()}$$`}
+                        </code>
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

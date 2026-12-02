@@ -44,7 +44,7 @@ export const toastSuccess = (message: string) =>
   MySwal.fire({
     ...swalToastConfig,
     icon: 'success',
-    iconHtml: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:auto;"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+    iconHtml: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><polyline points="20 6 9 17 4 12"></polyline></svg>',
     title: message,
     timer: 3000,
   });
@@ -54,6 +54,7 @@ export const toastError = (message: string) =>
   MySwal.fire({
     ...swalToastConfig,
     icon: 'error',
+    iconHtml: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
     title: message,
     timer: 4500,
   });
@@ -63,6 +64,7 @@ export const toastWarning = (message: string) =>
   MySwal.fire({
     ...swalToastConfig,
     icon: 'warning',
+    iconHtml: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><line x1="12" y1="7" x2="12" y2="13"></line><circle cx="12" cy="17.5" r="0.75" fill="currentColor"></circle></svg>',
     title: message,
     timer: 3500,
   });
@@ -72,6 +74,7 @@ export const toastInfo = (message: string) =>
   MySwal.fire({
     ...swalToastConfig,
     icon: 'info',
+    iconHtml: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><circle cx="12" cy="6.5" r="0.75" fill="currentColor"></circle><line x1="12" y1="10.5" x2="12" y2="17.5"></line></svg>',
     title: message,
     timer: 3000,
   });

@@ -105,6 +105,9 @@ export async function saveStudyPlanAction(id: string, data: StudyPlanFormValues)
         }
     }
   });
+
+  revalidatePath(`/dashboard/study-plans/${id}`);
+  revalidatePath(`/dashboard/study-plans/${id}/preview`);
 }
 
 export async function submitStudyPlanAction(id: string) {
