@@ -4,9 +4,9 @@ import { db } from '@/db';
 import { systemSettings } from '@/db/schema';
 import {
   SYSTEM_SETTING_KEYS,
-  DEFAULT_GOOGLE_SHEETS_RANGE,
   extractSpreadsheetId,
   normalizeSheetRange,
+  resolveDefaultSheetsRange,
   extractCellCoordinatesFromRange,
   isDefaultSheetTabRange,
   buildQuotedTabRange,
@@ -72,8 +72,7 @@ export async function resolveGoogleSheetsConfig(): Promise<{
   )?.value;
 
   const envIdRaw = process.env.GOOGLE_SHEETS_SPREADSHEET_ID;
-  const defaultRange =
-    process.env.GOOGLE_SHEETS_RANGE || DEFAULT_GOOGLE_SHEETS_RANGE;
+  const defaultRange = resolveDefaultSheetsRange(process.env.GOOGLE_SHEETS_RANGE);
 
   const rawId = dbIdRaw?.trim() || envIdRaw?.trim() || '';
   const extracted = rawId ? extractSpreadsheetId(rawId) : null;

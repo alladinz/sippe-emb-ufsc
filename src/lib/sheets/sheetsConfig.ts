@@ -9,8 +9,8 @@ export const ALLOWED_SYSTEM_SETTING_KEYS: readonly string[] = Object.values(
   SYSTEM_SETTING_KEYS
 );
 
-export const DEFAULT_GOOGLE_SHEETS_RANGE = 'Sheet1!A1:AF500';
-export const DEFAULT_GOOGLE_SHEETS_CELLS = 'A1:AF500';
+export const DEFAULT_GOOGLE_SHEETS_RANGE = 'Agrupamentos!A1:AF1000';
+export const DEFAULT_GOOGLE_SHEETS_CELLS = 'A1:AF1000';
 
 const SPREADSHEET_ID_REGEX = /^[a-zA-Z0-9_-]{15,120}$/;
 const GOOGLE_SHEETS_URL_REGEX =
@@ -72,7 +72,7 @@ export function normalizeSheetRange(
   if (trimmed.length > 120 || /[\r\n<>`;]/.test(trimmed)) {
     return {
       ok: false,
-      error: 'Intervalo (range) inválido. Exemplo válido: Sheet1!A1:AF500',
+      error: 'Intervalo (range) inválido. Exemplo válido: Agrupamentos!A1:AF1000',
     };
   }
 
@@ -84,7 +84,7 @@ export function normalizeSheetRange(
       return {
         ok: false,
         error:
-          'Formato de range inválido. Use o formato Aba!A1:AF500 ou apenas A1:AF500.',
+          'Formato de range inválido. Use o formato Aba!A1:AF1000 ou apenas A1:AF1000.',
       };
     }
     return { ok: true, range: `${sheetPart}!${cellPart}` };
@@ -97,8 +97,17 @@ export function normalizeSheetRange(
   return {
     ok: false,
     error:
-      'Formato de range inválido. Informe as células no formato Aba!A1:AF500 ou A1:AF500.',
+      'Formato de range inválido. Informe as células no formato Aba!A1:AF1000 ou A1:AF1000.',
   };
+}
+
+export function resolveDefaultSheetsRange(
+  envRange?: string | null
+): string {
+  const trimmed = envRange?.trim() ?? '';
+  if (!trimmed) return DEFAULT_GOOGLE_SHEETS_RANGE;
+  const normalized = normalizeSheetRange(trimmed, DEFAULT_GOOGLE_SHEETS_RANGE);
+  return normalized.ok ? normalized.range : DEFAULT_GOOGLE_SHEETS_RANGE;
 }
 
 export function extractCellCoordinatesFromRange(range: string): string {

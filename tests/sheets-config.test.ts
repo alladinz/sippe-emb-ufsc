@@ -10,7 +10,12 @@ import {
   extractSpreadsheetId,
   isDefaultSheetTabRange,
   normalizeSheetRange,
+  resolveDefaultSheetsRange,
 } from '@/lib/sheets/sheetsConfig';
+import {
+  buildChefOverviewHref,
+  collectAvailableSemesterNames,
+} from '@/lib/chef/overviewFilters';
 
 describe('Google Sheets Configuration Helpers', () => {
   const sampleId = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms';
@@ -175,6 +180,54 @@ describe('Google Sheets Configuration Helpers', () => {
       expect(buildSpreadsheetUrl(sampleId)).toBe(
         `https://docs.google.com/spreadsheets/d/${sampleId}/edit`
       );
+    });
+    it('uses Agrupamentos!A1:AF1000 as default and ignores legacy tab-only env strings', () => {
+      expect(DEFAULT_GOOGLE_SHEETS_RANGE).toBe('Agrupamentos!A1:AF1000');
+      expect(resolveDefaultSheetsRange(undefined)).toBe(
+        'Agrupamentos!A1:AF1000'
+      );
+      expect(resolveDefaultSheetsRange("'Agrupamentos'")).toBe(
+        'Agrupamentos!A1:AF1000'
+      );
+      expect(resolveDefaultSheetsRange('Turmas!A1:AF800')).toBe(
+        'Turmas!A1:AF800'
+      );
+    });
+  });
+
+  describe('Chef Overview Semester Filter Helpers', () => {
+    it('collects distinct semester names from plans sorted newest first', () => {
+      const result = collectAvailableSemesterNames(
+        [
+          { semestreId: 'id-1', semester: '2026.2' },
+          { semestreId: 'id-2', semester: '2027.1' },
+          { semestreId: null, semester: '2027.1' },
+          { semestreId: 'id-missing', semester: '2026.1' },
+          { semestreId: null, semester: '   ' },
+        ],
+        [
+          { id: 'id-1', name: '2026.2' },
+          { id: 'id-2', name: '2027.1' },
+          { id: 'id-empty', name: '2025.2' },
+        ]
+      );
+      expect(result).toEqual(['2027.1', '2026.2', '2026.1']);
+    });
+
+    it('composes overview URLs preserving active filters while omitting empty values', () => {
+      expect(
+        buildChefOverviewHref({
+          course: 'engenharia-aeroespacial',
+          status: 'draft',
+          semester: '2027.1',
+          search: 'EMB5001',
+          limit: '20',
+        })
+      ).toBe(
+        '/dashboard/chef?tab=overview&course=engenharia-aeroespacial&status=draft&semester=2027.1&search=EMB5001&limit=20'
+      );
+
+      expect(buildChefOverviewHref({})).toBe('/dashboard/chef?tab=overview');
     });
   });
 

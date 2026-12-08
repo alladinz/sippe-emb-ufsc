@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/auth";
 import { db } from "@/db";
-import { user, member } from "@/db/schema";
-import { and, eq, or, ne, sql } from "drizzle-orm";
+import { user, member, studyPlans } from "@/db/schema";
+import { and, eq, or, ne, isNull, sql } from "drizzle-orm";
 import { normalizeEmailInput } from "@/lib/auth/roles";
 
 export async function PATCH(
@@ -47,13 +47,28 @@ export async function PATCH(
         }
     }
 
-    await db.update(user)
-      .set({ 
-        ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
-        status: status || 'active',
-        updatedAt: new Date()
-      })
-      .where(eq(user.id, id));
+    await db.transaction(async (tx) => {
+      await tx.update(user)
+        .set({
+          ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+          status: status || 'active',
+          updatedAt: new Date(),
+        })
+        .where(eq(user.id, id));
+
+      if (normalizedEmail) {
+        await tx.update(studyPlans)
+          .set({
+            contact: normalizedEmail,
+            updatedAt: new Date(),
+          })
+          .where(and(
+            eq(studyPlans.userId, id),
+            eq(studyPlans.status, 'draft'),
+            or(isNull(studyPlans.contact), sql`trim(${studyPlans.contact}) = ''`)
+          ));
+      }
+    });
 
     return new NextResponse("OK", { status: 200 });
   } catch (error: unknown) {

@@ -12,10 +12,10 @@ import path from "path";
 import { createNotification } from "@/lib/notifications";
 import {
     ALLOWED_SYSTEM_SETTING_KEYS,
-    DEFAULT_GOOGLE_SHEETS_RANGE,
     SYSTEM_SETTING_KEYS,
     extractSpreadsheetId,
     normalizeSheetRange,
+    resolveDefaultSheetsRange,
 } from "@/lib/sheets/sheetsConfig";
 
 interface RawBibliographyItem {
@@ -105,8 +105,7 @@ export async function updateGoogleSheetsConfigAction(input: {
         throw new Error(idResult.error);
     }
 
-    const defaultRange =
-        process.env.GOOGLE_SHEETS_RANGE || DEFAULT_GOOGLE_SHEETS_RANGE;
+    const defaultRange = resolveDefaultSheetsRange(process.env.GOOGLE_SHEETS_RANGE);
     const rangeResult = normalizeSheetRange(input.range, defaultRange);
     if (!rangeResult.ok) {
         throw new Error(rangeResult.error);
