@@ -22,6 +22,11 @@ import { SearchInput } from "./_components/search-input";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { cn } from "@/lib/utils";
 import { SAFE_USER_COLUMNS } from "@/lib/auth/roles";
+import {
+  DEFAULT_GOOGLE_SHEETS_RANGE,
+  SYSTEM_SETTING_KEYS,
+  extractSpreadsheetId,
+} from "@/lib/sheets/sheetsConfig";
 
 interface ChefDashboardPageProps {
     searchParams: Promise<{
@@ -90,6 +95,17 @@ export default async function ChefDashboardPage({ searchParams }: ChefDashboardP
   // Fetch settings
   const settings = await db.query.systemSettings.findMany();
   const defaultEvaluationSetting = settings.find(s => s.key === "DEFAULT_FINAL_EVALUATION")?.value || "";
+  const defaultSheetsRange = process.env.GOOGLE_SHEETS_RANGE || DEFAULT_GOOGLE_SHEETS_RANGE;
+  const rawSpreadsheetSetting =
+    settings.find(s => s.key === SYSTEM_SETTING_KEYS.GOOGLE_SHEETS_SPREADSHEET_ID)?.value ||
+    process.env.GOOGLE_SHEETS_SPREADSHEET_ID ||
+    "";
+  const parsedSpreadsheet = extractSpreadsheetId(rawSpreadsheetSetting);
+  const initialSpreadsheetId = parsedSpreadsheet.ok ? parsedSpreadsheet.id : rawSpreadsheetSetting;
+  const initialSheetsRange =
+    settings.find(s => s.key === SYSTEM_SETTING_KEYS.GOOGLE_SHEETS_RANGE)?.value ||
+    defaultSheetsRange;
+  const serviceAccountEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "";
 
   // --- FILTERS LOGIC FOR PLANS ---
   // We need to resolve orgId if course slug is provided
@@ -306,7 +322,12 @@ export default async function ChefDashboardPage({ searchParams }: ChefDashboardP
         </TabsContent>
 
         <TabsContent value="semesters" className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
-            <ImportarPlanilha />
+            <ImportarPlanilha
+              initialSpreadsheetId={initialSpreadsheetId}
+              initialSheetsRange={initialSheetsRange}
+              defaultSheetsRange={defaultSheetsRange}
+              serviceAccountEmail={serviceAccountEmail}
+            />
             <SemesterManagement semesters={allSemesters} />
         </TabsContent>
 
