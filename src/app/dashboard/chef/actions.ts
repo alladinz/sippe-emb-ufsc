@@ -10,6 +10,13 @@ import fs from "fs";
 import path from "path";
 
 import { createNotification } from "@/lib/notifications";
+import {
+    ALLOWED_SYSTEM_SETTING_KEYS,
+    SYSTEM_SETTING_KEYS,
+    extractSpreadsheetId,
+    normalizeSheetRange,
+    resolveDefaultSheetsRange,
+} from "@/lib/sheets/sheetsConfig";
 
 interface RawBibliographyItem {
     authors?: string;
@@ -57,26 +64,66 @@ export async function importMasterCoursesAction(coursesList: RawCourse[], gradua
     revalidatePath("/dashboard/chef");
 }
 
-export async function updateSystemSettingAction(key: string, value: string) {
-    const { session } = await verifyChef();
-    
+async function persistSystemSetting(key: string, value: string, userId: string) {
     const existing = await db.query.systemSettings.findFirst({
         where: eq(systemSettings.key, key)
     });
-    
+
     if (existing) {
         await db.update(systemSettings)
-            .set({ value, updatedAt: new Date(), updatedBy: session.user.id })
+            .set({ value, updatedAt: new Date(), updatedBy: userId })
             .where(eq(systemSettings.key, key));
     } else {
         await db.insert(systemSettings).values({
             key,
             value,
             updatedAt: new Date(),
-            updatedBy: session.user.id
+            updatedBy: userId
         });
     }
+}
+
+export async function updateSystemSettingAction(key: string, value: string) {
+    const { session } = await verifyChef();
+
+    if (!ALLOWED_SYSTEM_SETTING_KEYS.includes(key)) {
+        throw new Error("Chave de configuração inválida ou não permitida.");
+    }
+
+    await persistSystemSetting(key, value, session.user.id);
     revalidatePath("/dashboard/chef");
+}
+
+export async function updateGoogleSheetsConfigAction(input: {
+    spreadsheetInput: string;
+    range?: string;
+}): Promise<{ spreadsheetId: string; range: string }> {
+    const { session } = await verifyChef();
+
+    const idResult = extractSpreadsheetId(input.spreadsheetInput);
+    if (!idResult.ok) {
+        throw new Error(idResult.error);
+    }
+
+    const defaultRange = resolveDefaultSheetsRange(process.env.GOOGLE_SHEETS_RANGE);
+    const rangeResult = normalizeSheetRange(input.range, defaultRange);
+    if (!rangeResult.ok) {
+        throw new Error(rangeResult.error);
+    }
+
+    await persistSystemSetting(
+        SYSTEM_SETTING_KEYS.GOOGLE_SHEETS_SPREADSHEET_ID,
+        idResult.id,
+        session.user.id
+    );
+    await persistSystemSetting(
+        SYSTEM_SETTING_KEYS.GOOGLE_SHEETS_RANGE,
+        rangeResult.range,
+        session.user.id
+    );
+
+    revalidatePath("/dashboard/chef");
+    return { spreadsheetId: idResult.id, range: rangeResult.range };
 }
 
 export async function syncMasterDataFolderAction(isCli: boolean = false) {

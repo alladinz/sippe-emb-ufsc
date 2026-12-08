@@ -22,11 +22,22 @@ import { SearchInput } from "./_components/search-input";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { cn } from "@/lib/utils";
 import { SAFE_USER_COLUMNS } from "@/lib/auth/roles";
+import {
+  SYSTEM_SETTING_KEYS,
+  extractSpreadsheetId,
+  normalizeSheetRange,
+  resolveDefaultSheetsRange,
+} from "@/lib/sheets/sheetsConfig";
+import {
+  buildChefOverviewHref,
+  collectAvailableSemesterNames,
+} from "@/lib/chef/overviewFilters";
 
 interface ChefDashboardPageProps {
     searchParams: Promise<{
         course?: string;
         status?: string;
+        semester?: string;
         tab?: string;
         page?: string;
         limit?: string;
@@ -90,6 +101,33 @@ export default async function ChefDashboardPage({ searchParams }: ChefDashboardP
   // Fetch settings
   const settings = await db.query.systemSettings.findMany();
   const defaultEvaluationSetting = settings.find(s => s.key === "DEFAULT_FINAL_EVALUATION")?.value || "";
+  const defaultSheetsRange = resolveDefaultSheetsRange(process.env.GOOGLE_SHEETS_RANGE);
+  const rawSpreadsheetSetting =
+    settings.find(s => s.key === SYSTEM_SETTING_KEYS.GOOGLE_SHEETS_SPREADSHEET_ID)?.value ||
+    process.env.GOOGLE_SHEETS_SPREADSHEET_ID ||
+    "";
+  const parsedSpreadsheet = extractSpreadsheetId(rawSpreadsheetSetting);
+  const initialSpreadsheetId = parsedSpreadsheet.ok ? parsedSpreadsheet.id : rawSpreadsheetSetting;
+  const rawRangeSetting =
+    settings.find(s => s.key === SYSTEM_SETTING_KEYS.GOOGLE_SHEETS_RANGE)?.value;
+  const parsedRange = normalizeSheetRange(rawRangeSetting, defaultSheetsRange);
+  const initialSheetsRange = parsedRange.ok ? parsedRange.range : defaultSheetsRange;
+  const serviceAccountEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "";
+
+  // Fetch semesters & distinct semesters that have study plans
+  const allSemesters = await db.query.semesters.findMany({
+      orderBy: [desc(semesters.name)]
+  });
+  const planSemestersRaw = await db
+      .selectDistinct({
+          semestreId: studyPlans.semestreId,
+          semester: studyPlans.semester,
+      })
+      .from(studyPlans);
+  const availableSemesterNames = collectAvailableSemesterNames(
+      planSemestersRaw,
+      allSemesters
+  );
 
   // --- FILTERS LOGIC FOR PLANS ---
   // We need to resolve orgId if course slug is provided
@@ -117,9 +155,23 @@ export default async function ChefDashboardPage({ searchParams }: ChefDashboardP
       matchingIds = searchResults.map(r => r.id);
   }
 
+  const selectedSemesterName = params.semester?.trim();
+  const selectedSemesterRecord = selectedSemesterName
+      ? allSemesters.find(s => s.name === selectedSemesterName)
+      : undefined;
+  const semesterFilter = selectedSemesterName
+      ? selectedSemesterRecord
+          ? or(
+              eq(studyPlans.semestreId, selectedSemesterRecord.id),
+              eq(studyPlans.semester, selectedSemesterName)
+          )
+          : eq(studyPlans.semester, selectedSemesterName)
+      : undefined;
+
   const whereClause = and(
       filterOrgId ? eq(studyPlans.organizationId, filterOrgId) : undefined,
       params.status ? eq(studyPlans.status, params.status) : undefined,
+      semesterFilter,
       searchTerm ? (
           matchingIds && matchingIds.length > 0
             ? inArray(studyPlans.id, matchingIds)
@@ -153,11 +205,6 @@ export default async function ChefDashboardPage({ searchParams }: ChefDashboardP
   // Fetch imported master courses
   const masterCourses = await db.query.universityCourses.findMany({
       orderBy: [desc(universityCourses.createdAt)]
-  });
-
-  // Fetch semesters
-  const allSemesters = await db.query.semesters.findMany({
-      orderBy: [desc(semesters.name)]
   });
 
   return (
@@ -216,9 +263,9 @@ export default async function ChefDashboardPage({ searchParams }: ChefDashboardP
                 <div className="space-y-3 pt-1 border-t border-slate-100">
                     {/* Row 1: Course Filter */}
                     <div className="flex items-center gap-3">
-                        <span className="text-xs text-slate-500 font-bold w-12 flex-shrink-0">Curso:</span>
+                        <span className="text-xs text-slate-500 font-bold w-16 flex-shrink-0">Curso:</span>
                         <div className="flex gap-1.5 flex-wrap items-center">
-                            <Link href={`/dashboard/chef?tab=overview${params.search ? `&search=${params.search}` : ''}${params.limit ? `&limit=${params.limit}` : ''}`}>
+                            <Link href={buildChefOverviewHref({ status: params.status, semester: params.semester, search: params.search, limit: params.limit })}>
                                 <span
                                     className={cn(
                                         "inline-flex items-center text-xs px-3 py-1 rounded-full border transition-all duration-150 cursor-pointer font-bold",
@@ -231,7 +278,7 @@ export default async function ChefDashboardPage({ searchParams }: ChefDashboardP
                                 </span>
                             </Link>
                             {allOrgs.map(org => (
-                                <Link key={org.id} href={`/dashboard/chef?tab=overview&course=${org.slug}${params.status ? `&status=${params.status}` : ''}${params.search ? `&search=${params.search}` : ''}${params.limit ? `&limit=${params.limit}` : ''}`}>
+                                <Link key={org.id} href={buildChefOverviewHref({ course: org.slug, status: params.status, semester: params.semester, search: params.search, limit: params.limit })}>
                                     <span
                                         className={cn(
                                             "inline-flex items-center text-xs px-3 py-1 rounded-full border transition-all duration-150 cursor-pointer font-bold",
@@ -249,9 +296,9 @@ export default async function ChefDashboardPage({ searchParams }: ChefDashboardP
 
                     {/* Row 2: Status Filter */}
                     <div className="flex items-center gap-3">
-                        <span className="text-xs text-slate-500 font-bold w-12 flex-shrink-0">Status:</span>
+                        <span className="text-xs text-slate-500 font-bold w-16 flex-shrink-0">Status:</span>
                         <div className="flex gap-1.5 flex-wrap items-center">
-                            <Link href={`/dashboard/chef?tab=overview${params.course ? `&course=${params.course}` : ''}${params.search ? `&search=${params.search}` : ''}${params.limit ? `&limit=${params.limit}` : ''}`}>
+                            <Link href={buildChefOverviewHref({ course: params.course, semester: params.semester, search: params.search, limit: params.limit })}>
                                 <span
                                     className={cn(
                                         "inline-flex items-center text-xs px-3 py-1 rounded-full border transition-all duration-150 cursor-pointer font-bold",
@@ -270,7 +317,7 @@ export default async function ChefDashboardPage({ searchParams }: ChefDashboardP
                                 { key: "approved", label: "Aprovado" },
                                 { key: "rejected", label: "Rejeitado" },
                             ].map(opt => (
-                                <Link key={opt.key} href={`/dashboard/chef?tab=overview&status=${opt.key}${params.course ? `&course=${params.course}` : ''}${params.search ? `&search=${params.search}` : ''}${params.limit ? `&limit=${params.limit}` : ''}`}>
+                                <Link key={opt.key} href={buildChefOverviewHref({ course: params.course, status: opt.key, semester: params.semester, search: params.search, limit: params.limit })}>
                                     <span
                                         className={cn(
                                             "inline-flex items-center text-xs px-3 py-1 rounded-full border transition-all duration-150 cursor-pointer font-bold",
@@ -285,6 +332,41 @@ export default async function ChefDashboardPage({ searchParams }: ChefDashboardP
                             ))}
                         </div>
                     </div>
+
+                    {/* Row 3: Semester Filter (shown only when > 1 semester exists with plans) */}
+                    {availableSemesterNames.length > 1 && (
+                        <div className="flex items-center gap-3">
+                            <span className="text-xs text-slate-500 font-bold w-16 flex-shrink-0">Semestre:</span>
+                            <div className="flex gap-1.5 flex-wrap items-center">
+                                <Link href={buildChefOverviewHref({ course: params.course, status: params.status, search: params.search, limit: params.limit })}>
+                                    <span
+                                        className={cn(
+                                            "inline-flex items-center text-xs px-3 py-1 rounded-full border transition-all duration-150 cursor-pointer font-bold",
+                                            !params.semester
+                                                ? "bg-[#023E8A] text-white border-[#023E8A]"
+                                                : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                                        )}
+                                    >
+                                        Todos os Semestres
+                                    </span>
+                                </Link>
+                                {availableSemesterNames.map(semName => (
+                                    <Link key={semName} href={buildChefOverviewHref({ course: params.course, status: params.status, semester: semName, search: params.search, limit: params.limit })}>
+                                        <span
+                                            className={cn(
+                                                "inline-flex items-center text-xs px-3 py-1 rounded-full border transition-all duration-150 cursor-pointer font-bold",
+                                                params.semester === semName
+                                                    ? "bg-[#023E8A] text-white border-[#023E8A]"
+                                                    : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                                            )}
+                                        >
+                                            {semName}
+                                        </span>
+                                    </Link>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -306,7 +388,12 @@ export default async function ChefDashboardPage({ searchParams }: ChefDashboardP
         </TabsContent>
 
         <TabsContent value="semesters" className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
-            <ImportarPlanilha />
+            <ImportarPlanilha
+              initialSpreadsheetId={initialSpreadsheetId}
+              initialSheetsRange={initialSheetsRange}
+              defaultSheetsRange={defaultSheetsRange}
+              serviceAccountEmail={serviceAccountEmail}
+            />
             <SemesterManagement semesters={allSemesters} />
         </TabsContent>
 

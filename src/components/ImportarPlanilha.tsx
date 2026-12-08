@@ -1,16 +1,25 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { 
-  Table, RefreshCcw, FileText, CheckCircle, AlertTriangle, 
-  Info, ChevronDown, ChevronUp, Upload, UserCheck, 
-  MailWarning, ExternalLink, Layout
+import {
+  Table, RefreshCcw, FileText, CheckCircle, AlertTriangle,
+  Info, ChevronDown, ChevronUp, Upload, UserCheck,
+  MailWarning, ExternalLink, Layout, Copy, Check, Save, Loader2, RotateCcw
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { MySwal, confirmDialog, swalLoading, toastSuccess, toastError } from "@/lib/swal";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { MySwal, confirmDialog, swalLoading, toastSuccess, toastError, toastWarning } from "@/lib/swal";
 import { useRouter } from "next/navigation";
+import { updateGoogleSheetsConfigAction } from "@/app/dashboard/chef/actions";
+import {
+  DEFAULT_GOOGLE_SHEETS_RANGE,
+  buildSpreadsheetUrl,
+  extractSpreadsheetId,
+  normalizeSheetRange,
+} from "@/lib/sheets/sheetsConfig";
 
 interface ImportResult {
   totalLinhasLidas:      number;
@@ -89,21 +98,114 @@ function DisciplineTreeItem({ disc }: { disc: PreviewData['disciplinas'][number]
   );
 }
 
-export function ImportarPlanilha() {
+interface ImportarPlanilhaProps {
+  initialSpreadsheetId?: string;
+  initialSheetsRange?: string;
+  defaultSheetsRange?: string;
+  serviceAccountEmail?: string;
+}
+
+export function ImportarPlanilha({
+  initialSpreadsheetId = "",
+  initialSheetsRange = DEFAULT_GOOGLE_SHEETS_RANGE,
+  defaultSheetsRange = DEFAULT_GOOGLE_SHEETS_RANGE,
+  serviceAccountEmail = "",
+}: ImportarPlanilhaProps) {
   const [state, setState] = useState<"IDLE" | "PREVIEW" | "RESULT">("IDLE");
   const [previewData, setPreviewData] = useState<PreviewData | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
+
+  const [savedSpreadsheetId, setSavedSpreadsheetId] = useState(initialSpreadsheetId);
+  const [savedSheetsRange, setSavedSheetsRange] = useState(
+    initialSheetsRange || defaultSheetsRange
+  );
+  const [spreadsheetInput, setSpreadsheetInput] = useState(initialSpreadsheetId);
+  const [rangeInput, setRangeInput] = useState(
+    initialSheetsRange || defaultSheetsRange
+  );
+  const [isSavingConfig, setIsSavingConfig] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
+
+  const parsedInput = extractSpreadsheetId(spreadsheetInput);
+  const normalizedRange = normalizeSheetRange(rangeInput, defaultSheetsRange);
+  const isConfigDirty =
+    (parsedInput.ok ? parsedInput.id : spreadsheetInput.trim()) !== savedSpreadsheetId ||
+    (normalizedRange.ok ? normalizedRange.range : rangeInput.trim()) !== savedSheetsRange;
 
   useEffect(() => {
     const saved = localStorage.getItem("sippe_last_sync");
     if (saved) setLastSync(saved);
   }, []);
 
+  const handleCopyServiceEmail = async () => {
+    if (!serviceAccountEmail) return;
+    try {
+      await navigator.clipboard.writeText(serviceAccountEmail);
+      setCopiedEmail(true);
+      toastSuccess("E-mail da conta de serviço copiado.");
+      setTimeout(() => setCopiedEmail(false), 2000);
+    } catch {
+      toastError("Não foi possível copiar automaticamente.");
+    }
+  };
+
+  const handleSaveConfig = async (silentSuccess = false): Promise<boolean> => {
+    const idCheck = extractSpreadsheetId(spreadsheetInput);
+    if (!idCheck.ok) {
+      toastWarning(idCheck.error);
+      return false;
+    }
+
+    const rangeCheck = normalizeSheetRange(rangeInput, defaultSheetsRange);
+    if (!rangeCheck.ok) {
+      toastWarning(rangeCheck.error);
+      return false;
+    }
+
+    setIsSavingConfig(true);
+    try {
+      const saved = await updateGoogleSheetsConfigAction({
+        spreadsheetInput,
+        range: rangeInput,
+      });
+      setSavedSpreadsheetId(saved.spreadsheetId);
+      setSavedSheetsRange(saved.range);
+      setSpreadsheetInput(saved.spreadsheetId);
+      setRangeInput(saved.range);
+      if (!silentSuccess) {
+        toastSuccess("Configuração da planilha salva com sucesso.");
+      }
+      return true;
+    } catch (error) {
+      toastError(
+        error instanceof Error ? error.message : "Erro ao salvar configuração."
+      );
+      return false;
+    } finally {
+      setIsSavingConfig(false);
+    }
+  };
+
+  const ensureConfigReady = async (): Promise<boolean> => {
+    if (!spreadsheetInput.trim()) {
+      toastWarning("Cole o link ou ID da planilha do Google Sheets antes de importar.");
+      return false;
+    }
+    if (isConfigDirty) {
+      return await handleSaveConfig(true);
+    }
+    return true;
+  };
+
   const handlePreview = async () => {
+    const ready = await ensureConfigReady();
+    if (!ready) return;
+
     swalLoading("Carregando dados da planilha...");
     try {
       const response = await fetch("/api/admin/importar-planilha/preview");
@@ -122,6 +224,9 @@ export function ImportarPlanilha() {
   };
 
   const handleSyncFull = async () => {
+    const ready = await ensureConfigReady();
+    if (!ready) return;
+
     const confirmed = await confirmDialog(
       "Confirmar importação completa?",
       "Isso irá importar disciplinas, turmas, criar contas para professores e gerar rascunhos de planos de ensino (1 por turma). Esta ação não pode ser desfeita.",
@@ -204,8 +309,14 @@ export function ImportarPlanilha() {
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.includes("credentials")) {
       toastError("Erro de autenticação com o Google Sheets. Verifique as configurações do servidor.");
+    } else if (msg.includes("Permissão negada") || msg.includes("403")) {
+      toastError(
+        serviceAccountEmail
+          ? `Permissão negada. Compartilhe a planilha como Leitor com ${serviceAccountEmail}.`
+          : "Permissão negada. Verifique se a planilha foi compartilhada com a conta de serviço."
+      );
     } else if (msg.includes("Planilha não encontrada") || msg.includes("404")) {
-      toastError("Planilha não encontrada. Verifique se ela foi compartilhada com a conta de serviço.");
+      toastError("Planilha não encontrada. Verifique o link/ID e se ela foi compartilhada com a conta de serviço.");
     } else if (msg.includes("semestre ativo")) {
       toastError("Nenhum semestre ativo configurado. Configure um semestre antes de importar.");
     } else if (error instanceof Error && error.name === "TypeError" && msg.includes("fetch")) {
@@ -388,37 +499,180 @@ export function ImportarPlanilha() {
           </div>
         )}
         
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          <div className="space-y-3 p-4 bg-slate-50/50 border rounded-xl">
-            <div className="flex items-center gap-2 mb-1">
-              <Layout className="w-4 h-4 text-blue-500" />
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Planilha Google Sheets</span>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-4 p-4 bg-slate-50/50 border border-slate-200/80 rounded-xl">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Layout className="w-4 h-4 text-[#023E8A]" />
+                <span className="text-[11px] font-bold text-[#102E52] uppercase tracking-wider">
+                  Planilha Google Sheets
+                </span>
+                {savedSpreadsheetId ? (
+                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-semibold">
+                    Configurada
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 text-[10px] font-semibold">
+                    Não configurada
+                  </Badge>
+                )}
+              </div>
+              {savedSpreadsheetId && (
+                <a
+                  href={buildSpreadsheetUrl(savedSpreadsheetId)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#023E8A] hover:underline"
+                >
+                  Abrir planilha <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
             </div>
-            <div className="flex gap-2">
-                <Button 
-                    variant="outline" 
-                    className="flex-1 gap-2 text-xs bg-white"
-                    onClick={handlePreview}
+
+            {serviceAccountEmail ? (
+              <div className="bg-blue-50/70 border border-blue-100 rounded-lg p-3 space-y-1.5">
+                <p className="text-[11px] text-slate-700 leading-relaxed">
+                  Compartilhe a planilha do semestre no Google Sheets como <strong>Leitor</strong> com a conta vinculada abaixo:
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-blue-100 rounded-md px-2.5 py-1.5">
+                  <code className="text-[11px] font-mono text-[#102E52] break-all select-all">
+                    {serviceAccountEmail}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleCopyServiceEmail}
+                    className="h-7 px-2 text-[11px] font-semibold text-[#023E8A] hover:bg-blue-50 gap-1 shrink-0"
+                  >
+                    {copiedEmail ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        Copiado
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copiar e-mail
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-[11px] text-amber-800">
+                A variável <code className="font-mono">GOOGLE_SERVICE_ACCOUNT_EMAIL</code> não está configurada no servidor.
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="md:col-span-2 space-y-1.5">
+                <Label htmlFor="google-sheet-url" className="text-xs font-semibold text-slate-700">
+                  Link ou ID da Planilha
+                </Label>
+                <Input
+                  id="google-sheet-url"
+                  value={spreadsheetInput}
+                  onChange={(e) => setSpreadsheetInput(e.target.value)}
+                  placeholder="https://docs.google.com/spreadsheets/d/... ou ID da planilha"
+                  className="bg-white text-xs h-9"
+                />
+                {spreadsheetInput.trim() && (
+                  parsedInput.ok ? (
+                    spreadsheetInput.includes("docs.google.com") && (
+                      <p className="text-[10px] text-emerald-700 font-medium">
+                        ID identificado: <span className="font-mono">{parsedInput.id}</span>
+                      </p>
+                    )
+                  ) : (
+                    <p className="text-[10px] text-red-600 font-medium">
+                      {parsedInput.error}
+                    </p>
+                  )
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="google-sheet-range" className="text-xs font-semibold text-slate-700">
+                    Intervalo (Range)
+                  </Label>
+                  {rangeInput !== defaultSheetsRange && (
+                    <button
+                      type="button"
+                      onClick={() => setRangeInput(defaultSheetsRange)}
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#023E8A] hover:underline"
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" />
+                      Padrão
+                    </button>
+                  )}
+                </div>
+                <Input
+                  id="google-sheet-range"
+                  value={rangeInput}
+                  onChange={(e) => setRangeInput(e.target.value)}
+                  placeholder={defaultSheetsRange}
+                  className="bg-white text-xs font-mono h-9"
+                />
+                <p className="text-[10px] text-slate-500 leading-tight">
+                  Padrão mantido (<code className="font-mono">{defaultSheetsRange}</code>). Altere apenas se mudar aba/colunas.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleSaveConfig(false)}
+                disabled={isSavingConfig || !spreadsheetInput.trim()}
+                className="gap-1.5 text-xs bg-white border-slate-200 hover:bg-slate-50"
+              >
+                {isSavingConfig ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )}
+                {isConfigDirty ? "Salvar Configuração" : "Configuração Salva"}
+              </Button>
+
+              <div className="flex gap-2 flex-1 sm:flex-initial sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1 sm:flex-initial gap-2 text-xs bg-white"
+                  onClick={handlePreview}
+                  disabled={isSavingConfig}
                 >
-                    <FileText className="w-4 h-4" />
-                    Pré-visualizar
+                  <FileText className="w-4 h-4" />
+                  Pré-visualizar
                 </Button>
-                <Button 
-                    className="flex-1 bg-blue-600 hover:bg-blue-700 gap-2 text-xs shadow-md"
-                    onClick={handleSyncFull}
+                <Button
+                  type="button"
+                  className="flex-1 sm:flex-initial bg-[#023E8A] hover:bg-[#023E8A]/90 gap-2 text-xs shadow-xs"
+                  onClick={handleSyncFull}
+                  disabled={isSavingConfig}
                 >
-                    <RefreshCcw className="w-4 h-4" />
-                    Importar Agora
+                  <RefreshCcw className="w-4 h-4" />
+                  Importar Agora
                 </Button>
+              </div>
             </div>
           </div>
 
-          <div className="space-y-3 p-4 bg-slate-50/50 border rounded-xl">
-            <div className="flex items-center gap-2 mb-1">
-              <Upload className="w-4 h-4 text-emerald-500" />
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Arquivo Local XLSX</span>
+          <div className="space-y-3 p-4 bg-slate-50/50 border border-slate-200/80 rounded-xl flex flex-col justify-between">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 mb-1">
+                <Upload className="w-4 h-4 text-emerald-500" />
+                <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Arquivo Local XLSX</span>
+              </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                Alternativa manual caso prefira enviar uma planilha <code className="font-mono">.xlsx</code> ou <code className="font-mono">.xls</code> diretamente do seu computador.
+              </p>
             </div>
-            <div className="relative">
+            <div className="relative pt-2">
                 <input 
                     type="file" 
                     accept=".xlsx,.xls" 
@@ -427,6 +681,7 @@ export function ImportarPlanilha() {
                     onChange={handleFileUpload}
                 />
                 <Button 
+                    type="button"
                     variant="outline" 
                     className="w-full gap-2 border-dashed border-2 hover:border-blue-400 hover:text-blue-500 transition-all bg-white"
                     onClick={() => fileInputRef.current?.click()}
